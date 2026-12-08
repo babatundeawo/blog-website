@@ -35,7 +35,7 @@ jobs:
           if [ -n "$OVERRIDE" ]; then echo "BASE_PATH=$OVERRIDE" >> "$GITHUB_ENV"
           elif [[ "$REPO" == *.github.io ]]; then echo "BASE_PATH=/" >> "$GITHUB_ENV"
           else echo "BASE_PATH=/$REPO/" >> "$GITHUB_ENV"; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
