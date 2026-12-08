@@ -2,7 +2,8 @@ import './style.css';
 import { auth, db, configured } from './firebase.js';
 import {
   onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, updateProfile, sendPasswordResetEmail, sendEmailVerification
+  signOut, updateProfile, sendPasswordResetEmail, sendEmailVerification,
+  GoogleAuthProvider, signInWithPopup, getAdditionalUserInfo
 } from 'firebase/auth';
 import {
   collection, doc, addDoc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
@@ -65,6 +66,10 @@ function friendly(err) {
     'auth/too-many-requests': 'Too many attempts. Please wait a bit and try again.',
     'auth/network-request-failed': 'No internet connection. Check your network and try again.',
     'auth/unauthorized-domain': 'This website address is not authorised in Firebase yet. See docs/FIREBASE_SETUP.md.',
+    'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
+    'auth/popup-closed-by-user': '',
+    'auth/cancelled-popup-request': '',
+    'auth/operation-not-allowed': 'Google sign-in is not switched on in Firebase yet.',
     'permission-denied': 'You are not allowed to do that.',
     'unavailable': 'You appear to be offline. Try again when you are connected.'
   };
@@ -313,6 +318,8 @@ function authView(mode) {
       <p id="aerr" class="err" role="alert" hidden></p>
       <button class="btn" id="go">${reg ? 'Create account' : 'Log in'}</button>
     </form>
+    <p class="or"><span>or</span></p>
+    <button id="google" class="btn ghost wide" type="button">Continue with Google</button>
     <p>${reg ? 'Already have an account? <a href="#/login">Log in</a>' : 'New here? <a href="#/register">Create an account</a> · <button id="forgot" class="link">Forgot password?</button>'}</p></div>`;
   $('aform').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -330,6 +337,18 @@ function authView(mode) {
       } else { await signInWithEmailAndPassword(auth, email, pw); }
       go('#/');
     } catch (ex) { showErr(err, friendly(ex)); btn.disabled = false; btn.textContent = reg ? 'Create account' : 'Log in'; }
+  });
+  $('google').addEventListener('click', async () => {
+    const err = $('aerr'); err.hidden = true;
+    const btn = $('google'); btn.disabled = true;
+    try {
+      const res = await signInWithPopup(auth, new GoogleAuthProvider());
+      const info = getAdditionalUserInfo(res);
+      if (info && info.isNewUser) {
+        await setDoc(doc(db, 'users', res.user.uid), { name: (res.user.displayName || 'Reader').slice(0, 60), bio: '' }).catch(() => {});
+      }
+      go('#/');
+    } catch (ex) { const m = friendly(ex); if (ex && ex.code && m) showErr(err, m); btn.disabled = false; }
   });
   const fg = $('forgot');
   if (fg) fg.addEventListener('click', async () => {

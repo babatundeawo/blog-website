@@ -51,6 +51,9 @@ textarea{resize:vertical}
 .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
 .link{background:none;border:0;padding:0 4px;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline;min-height:44px}
 .icon{background:none;border:1px solid var(--line);color:var(--text);border-radius:50%;width:44px;height:44px;font-size:1.1rem;cursor:pointer}
+.wide{width:100%}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);margin:16px 0}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .chip{display:inline-flex;align-items:center;min-height:36px;padding:2px 14px;border:1px solid var(--line);border-radius:999px;color:var(--text);text-decoration:none;font-size:.9rem;background:var(--surface)}
 .chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
