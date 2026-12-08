@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Inkwell Blog",
+  "short_name": "Inkwell",
+  "description": "Write, read and share articles.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#9a3412",
+  "background_color": "#fbf8f3",
+  "lang": "en",
+  "categories": ["news", "lifestyle", "education"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Write a post", "url": "./#/write", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+  ]
+}

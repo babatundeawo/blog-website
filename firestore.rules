@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    function validPost() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title','content','category','authorId','authorName','imageUrl','createdAt','updatedAt'])
+        && d.keys().hasAll(['title','content','category','authorId','authorName','createdAt'])
+        && d.title is string && d.title.size() >= 3 && d.title.size() <= 120
+        && d.content is string && d.content.size() >= 1 && d.content.size() <= 20000
+        && d.category in ['Technology','Programming','Travel','Food','Education','Sports','Business']
+        && d.authorName is string && d.authorName.size() <= 60
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 500
+            && (d.imageUrl == '' || d.imageUrl.matches('https://.*'))))
+        && d.createdAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if true;
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name','bio'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.bio is string && request.resource.data.bio.size() <= 300;
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.authorId == request.auth.uid && validPost();
+      allow update: if signedIn() && resource.data.authorId == request.auth.uid
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validPost();
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn() && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['message','authorId','authorName','createdAt'])
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 1000
+          && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 60
+          && request.resource.data.createdAt is timestamp;
+        allow update: if signedIn() && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['message'])
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 1000;
+        allow delete: if signedIn() && (resource.data.authorId == request.auth.uid
+          || get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+      }
+
+      match /likes/{uid} {
+        allow read: if true;
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is timestamp;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+    }
+  }
+}
