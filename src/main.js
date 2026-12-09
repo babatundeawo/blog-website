@@ -1,4 +1,6 @@
 import './style.css';
+import { renderMarkdown, excerpt } from './markdown.js';
+import { mountEditor } from './editor.js';
 import { auth, db, configured } from './firebase.js';
 import {
   onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -25,7 +27,7 @@ const slugify = (t) => t.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, ''
 const fmt = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 const readMins = (t) => Math.max(1, Math.round(t.trim().split(/\s+/).length / 200));
 const safeImg = (u) => (/^https:\/\//i.test(u || '') ? u : '');
-const paras = (t) => t.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+const avatar = (name) => { const n = String(name || '?').trim(); return `<span class="av av${(n.codePointAt(0) || 0) % 6}" aria-hidden="true">${esc(n.slice(0, 1).toUpperCase())}</span>`; };
 const go = (hash) => { location.hash = hash; };
 
 function toast(msg, action) {
@@ -112,15 +114,16 @@ async function loadPosts(force) {
   return cache;
 }
 
-function cardHtml(p) {
+function cardHtml(p, featured) {
   const img = safeImg(p.imageUrl);
-  return `<article class="card">
-    ${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<div class="ph" aria-hidden="true"></div>`}
+  const href = `#/post/${esc(p.id)}/${esc(slugify(p.title))}`;
+  return `<article class="card${featured ? ' feat' : ''}">
+    <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<div class="ph" data-cat="${esc(p.category)}"></div>`}</a>
     <div class="body">
-      <a class="chip" href="#/?cat=${encodeURIComponent(p.category)}">${esc(p.category)}</a>
-      <h2><a href="#/post/${esc(p.id)}/${esc(slugify(p.title))}">${esc(p.title)}</a></h2>
-      <p class="meta">${esc(p.authorName)} · ${esc(fmt(p.createdAt))} · ${readMins(p.content)} min read</p>
-      <a class="more" href="#/post/${esc(p.id)}/${esc(slugify(p.title))}">Read more →</a>
+      <a class="chip" data-cat="${esc(p.category)}" href="#/?cat=${encodeURIComponent(p.category)}">${esc(p.category)}</a>
+      <h2><a href="${href}">${esc(p.title)}</a></h2>
+      <p class="excerpt">${esc(excerpt(p.content, featured ? 220 : 120))}</p>
+      <p class="byline">${avatar(p.authorName)}<span>${esc(p.authorName)}<small>${esc(fmt(p.createdAt))} · ${readMins(p.content)} min read</small></span></p>
     </div></article>`;
 }
 
@@ -155,7 +158,7 @@ async function homeView(params) {
     </section>
     <section class="wrap" aria-label="Articles">
       <h2 class="sr">${q || cat ? 'Results' : 'Latest articles'}</h2>
-      ${slice.length ? `<div class="grid">${slice.map(cardHtml).join('')}</div>` :
+      ${slice.length ? `<div class="grid">${slice.map((p, i) => cardHtml(p, i === 0 && page === 1 && !q && !cat)).join('')}</div>` :
         `<div class="empty"><p>${posts.length ? 'No articles match your search.' : 'No articles yet. Be the first to publish one.'}</p><a class="btn" href="${user ? '#/write' : '#/login'}">Write an article</a></div>`}
       ${pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a class="btn ghost" href="${link(page - 1)}">← Newer</a>` : '<span></span>'}<span>Page ${page} of ${pages}</span>${page < pages ? `<a class="btn ghost" href="${link(page + 1)}">Older →</a>` : '<span></span>'}</nav>` : ''}
     </section>`;
@@ -188,18 +191,18 @@ async function postView(id) {
   const related = (cache.length ? cache : []).filter((x) => x.category === p.category && x.id !== id).slice(0, 3);
 
   view.innerHTML = `<article class="wrap narrow post">
-    <a class="chip" href="#/?cat=${encodeURIComponent(p.category)}">${esc(p.category)}</a>
+    <a class="chip" data-cat="${esc(p.category)}" href="#/?cat=${encodeURIComponent(p.category)}">${esc(p.category)}</a>
     <h1>${esc(p.title)}</h1>
-    <p class="meta">By ${esc(p.authorName)} · ${esc(fmt(p.createdAt))}${p.updatedAt ? ' (updated)' : ''} · ${readMins(p.content)} min read</p>
+    <p class="byline big">${avatar(p.authorName)}<span>${esc(p.authorName)}<small>${esc(fmt(p.createdAt))}${p.updatedAt ? ' (updated)' : ''} · ${readMins(p.content)} min read</small></span></p>
     ${img ? `<img class="hero-img" src="${esc(img)}" alt="" decoding="async">` : ''}
-    <div class="prose">${paras(p.content)}</div>
+    <div class="prose">${renderMarkdown(p.content)}</div>
     <div class="actions">
       <button id="like" class="btn ghost" aria-pressed="${liked}" ${user ? '' : 'data-guest="1"'}>${liked ? '♥ Liked' : '♡ Like'} · <span id="count">${count}</span></button>
       <button id="share" class="btn ghost">Share</button>
       ${mine ? `<a class="btn ghost" href="#/edit/${esc(id)}">Edit</a><button id="del" class="btn danger">Delete</button>` : ''}
     </div>
     <section aria-labelledby="ch"><h2 id="ch">Comments (${comments.length})</h2>
-      <ul class="comments">${comments.map((c) => `<li data-id="${esc(c.id)}"><p class="meta">${esc(c.authorName)} · ${esc(fmt(c.createdAt))}</p><p class="cm">${esc(c.message)}</p>
+      <ul class="comments">${comments.map((c) => `<li data-id="${esc(c.id)}"><p class="byline">${avatar(c.authorName)}<span>${esc(c.authorName)}<small>${esc(fmt(c.createdAt))}</small></span></p><p class="cm">${esc(c.message)}</p>
         ${user && (user.uid === c.authorId) ? `<button class="link edit">Edit</button> ` : ''}${user && (user.uid === c.authorId || mine) ? `<button class="link rm">Delete</button>` : ''}</li>`).join('') || '<li class="muted">No comments yet.</li>'}</ul>
       ${user ? `<form id="cform"><label for="msg">Add a comment</label><textarea id="msg" required maxlength="1000" rows="3"></textarea><button class="btn">Post comment</button></form>` : `<p><a href="#/login">Log in</a> to like and comment.</p>`}
     </section>
@@ -267,25 +270,67 @@ async function postView(id) {
 async function editorView(id) {
   if (!user) return go('#/login');
   let p = { title: '', content: '', category: CATS[0], imageUrl: '' };
+  let restored = false;
   if (id) {
     const snap = await getDoc(doc(db, 'posts', id));
     if (!snap.exists()) return notFound();
     p = snap.data();
     if (p.authorId !== user.uid) { toast('You can only edit your own posts.'); return go('#/'); }
+  } else {
+    try { const d = JSON.parse(localStorage.getItem('draft:new') || 'null'); if (d && (d.title || d.content)) { p = { ...p, ...d }; restored = true; } } catch (e) { /* no draft */ }
   }
   setTitle(id ? 'Edit article' : 'Write an article');
-  view.innerHTML = `<div class="wrap narrow"><h1>${id ? 'Edit article' : 'Write an article'}</h1>
-    <form id="pform" class="form" novalidate>
-      <label for="t">Title</label><input id="t" required minlength="3" maxlength="120" value="${esc(p.title)}">
-      <label for="c">Category</label><select id="c">${CATS.map((c) => `<option ${c === p.category ? 'selected' : ''}>${c}</option>`).join('')}</select>
-      <label for="i">Featured image link (optional, must start with https://)</label><input id="i" type="url" inputmode="url" maxlength="500" value="${esc(p.imageUrl || '')}" placeholder="https://…">
-      <label for="b">Article</label><textarea id="b" required rows="14" maxlength="20000" placeholder="Write your article. Leave a blank line between paragraphs.">${esc(p.content)}</textarea>
-      <p id="perr" class="err" role="alert" hidden></p>
-      <div class="row"><button class="btn" id="save">${id ? 'Save changes' : 'Publish'}</button><a class="btn ghost" href="#/">Cancel</a></div>
-    </form></div>`;
+  view.innerHTML = `<div class="wrap editor"><form id="pform" novalidate>
+    <h1 class="sr">${id ? 'Edit article' : 'Write an article'}</h1>
+    <label for="t" class="sr">Title</label>
+    <input id="t" class="ed-title" placeholder="Article title" required minlength="3" maxlength="120" value="${esc(p.title)}" autocomplete="off">
+    <div class="ed-meta">
+      <div><label for="c">Category</label><select id="c">${CATS.map((c) => `<option ${c === p.category ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      <div class="grow"><label for="i">Featured image link (optional, https://…)</label><input id="i" type="url" inputmode="url" maxlength="500" value="${esc(p.imageUrl || '')}" placeholder="https://…"></div>
+    </div>
+    <div id="cover" class="cover" hidden></div>
+    <div class="ed" id="ed" data-tab="write">
+      <div class="ed-bar" id="bar" role="toolbar" aria-label="Formatting tools"></div>
+      <div class="ed-tabs" role="tablist" aria-label="Editor view">
+        <button type="button" role="tab" id="tw" aria-selected="true" aria-controls="pw">Write</button>
+        <button type="button" role="tab" id="tp" aria-selected="false" aria-controls="pp">Preview</button>
+      </div>
+      <div class="ed-panes">
+        <div class="ed-pane" id="pw" role="tabpanel" aria-labelledby="tw"><label for="b" class="sr">Article body</label><textarea id="b" required maxlength="20000" placeholder="Tell your story. Select text and use the toolbar, or type **bold**, *italic*, # Heading…">${esc(p.content)}</textarea></div>
+        <div class="ed-pane prose" id="pp" role="tabpanel" aria-labelledby="tp"></div>
+      </div>
+      <div class="ed-foot"><span id="stats"></span><span class="muted">Shortcuts: Ctrl+B bold · Ctrl+I italic · Ctrl+K link</span></div>
+    </div>
+    <p id="perr" class="err" role="alert" hidden></p>
+    <div class="row"><button class="btn" id="save">${id ? 'Save changes' : 'Publish'}</button><a class="btn ghost" href="#/">Cancel</a>${restored ? '<span class="muted">Draft restored from this device.</span>' : ''}</div>
+  </form></div>`;
+  const ta = $('b'); const ed = $('ed');
+  mountEditor({ bar: $('bar'), ta, preview: $('pp'), notify: toast });
+  const setTab = (t) => { ed.dataset.tab = t; $('tw').setAttribute('aria-selected', String(t === 'write')); $('tp').setAttribute('aria-selected', String(t === 'preview')); };
+  $('tw').addEventListener('click', () => { setTab('write'); ta.focus(); });
+  $('tp').addEventListener('click', () => setTab('preview'));
+  const stats = () => { const w = ta.value.trim().split(/\s+/).filter(Boolean).length; $('stats').textContent = `${w} word${w === 1 ? '' : 's'} · ${readMins(ta.value || ' ')} min read`; };
+  const cover = () => {
+    const u = safeImg($('i').value.trim()); const box = $('cover');
+    box.replaceChildren(); box.hidden = !u;
+    if (!u) return;
+    const im = document.createElement('img'); im.alt = 'Featured image preview'; im.src = u;
+    im.addEventListener('error', () => { box.hidden = true; });
+    box.append(im);
+  };
+  let dt;
+  const saveDraft = () => {
+    if (id) return;
+    clearTimeout(dt);
+    dt = setTimeout(() => { try { localStorage.setItem('draft:new', JSON.stringify({ title: $('t').value, content: ta.value, category: $('c').value, imageUrl: $('i').value })); } catch (e) { /* storage unavailable */ } }, 500);
+  };
+  ['t', 'b', 'c', 'i'].forEach((k) => $(k).addEventListener('input', saveDraft));
+  $('c').addEventListener('change', saveDraft);
+  ta.addEventListener('input', stats); $('i').addEventListener('change', cover);
+  stats(); cover();
   $('pform').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const title = $('t').value.trim(); const content = $('b').value.trim();
+    const title = $('t').value.trim(); const content = ta.value.trim();
     const imageUrl = $('i').value.trim(); const category = $('c').value;
     const err = $('perr'); err.hidden = true;
     if (title.length < 3) return showErr(err, 'Please enter a title of at least 3 characters.');
@@ -298,6 +343,7 @@ async function editorView(id) {
         cache = []; toast('Changes saved.'); go(`#/post/${id}/${slugify(title)}`);
       } else {
         const ref = await addDoc(collection(db, 'posts'), { title, content, category, imageUrl, authorId: user.uid, authorName: user.displayName || 'Anonymous', createdAt: serverTimestamp() });
+        clearTimeout(dt); try { localStorage.removeItem('draft:new'); } catch (ex) { /* ignore */ }
         cache = []; toast('Published!'); go(`#/post/${ref.id}/${slugify(title)}`);
       }
     } catch (ex) { showErr(err, friendly(ex)); btn.disabled = false; btn.textContent = id ? 'Save changes' : 'Publish'; }

@@ -15,7 +15,9 @@ Inkwell lets people create an account, publish articles, and discover posts by c
 ## Features
 
 - Register, log in, log out, reset password, update profile
+- Rich editor: toolbar for bold, italic, headings, quotes, lists, links, images and code, live side-by-side preview, keyboard shortcuts, word count and an automatic draft saved on your device
 - Create, edit and delete your own articles (with a confirmation before deleting)
+- Sign in with email or Google
 - Categories, search by title, author, category or keyword, paginated listings
 - Comments (add, edit and delete your own; post authors can remove comments on their posts)
 - Likes with a live total, reading time, related articles
